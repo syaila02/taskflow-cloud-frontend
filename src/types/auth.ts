@@ -50,3 +50,27 @@ export interface AuthResponse {
 export interface UserResponse {
   user: User;
 }
+
+/**
+ * Payload pembaruan profil pengguna (PATCH /api/v1/users/me).
+ * Sesuai updateProfileSchema di backend:
+ * - name?: string (1-100 karakter)
+ * - email?: string (format email valid, maksimal 255 karakter)
+ * - currentPassword?: string (wajib diisi jika email berubah)
+ */
+export interface UpdateProfileInput {
+  name?: string;
+  email?: string;
+  currentPassword?: string;
+}
+
+/**
+ * Payload perubahan password pengguna (PATCH /api/v1/users/me/password).
+ * Sesuai updatePasswordSchema di backend:
+ * - currentPassword: string (minimal 1 karakter)
+ * - newPassword: string (8-72 karakter)
+ */
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}

@@ -9,6 +9,7 @@ import { MyTasksPage } from '@/pages/tasks/MyTasksPage';
 import { BoardPage } from '@/pages/board/BoardPage';
 import { CalendarPage } from '@/pages/calendar/CalendarPage';
 import { TeamPage } from '@/pages/team/TeamPage';
+import { SettingsPage } from '@/pages/profile/SettingsPage';
 import { ModulePlaceholder } from '@/pages/ModulePlaceholder';
 import { ProjectListPage } from '@/pages/projects/ProjectListPage';
 import { ProjectDetailPage } from '@/pages/projects/ProjectDetailPage';
@@ -48,7 +49,8 @@ export const App: React.FC = () => {
           <Route path="/calendar" element={<CalendarPage />} />
           {/* Team — Manajemen Anggota & Kolaborasi */}
           <Route path="/team" element={<TeamPage />} />
-          <Route path="/settings" element={<ModulePlaceholder />} />
+          {/* Settings — Profil & Keamanan Akun */}
+          <Route path="/settings" element={<SettingsPage />} />
 
           {/* Catch-all 404 / Unmatched Route */}
           <Route path="*" element={<ModulePlaceholder />} />
