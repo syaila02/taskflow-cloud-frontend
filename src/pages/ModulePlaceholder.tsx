@@ -43,7 +43,7 @@ export const ModulePlaceholder: React.FC = () => {
                 variant="outline"
                 size="sm"
                 leftIcon={<ArrowLeft className="w-4 h-4" />}
-                onClick={() => navigate('/')}
+                onClick={() => navigate('/dashboard')}
               >
                 Kembali ke Overview Workspace
               </Button>

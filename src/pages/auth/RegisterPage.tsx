@@ -31,7 +31,7 @@ export const RegisterPage: React.FC = () => {
   // Jika sudah terautentikasi, arahkan langsung ke workspace
   React.useEffect(() => {
     if (!isAuthLoading && isAuthenticated) {
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     }
   }, [isAuthLoading, isAuthenticated, navigate]);
 

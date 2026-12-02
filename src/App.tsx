@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
+import { LandingPage } from '@/pages/landing/LandingPage';
 import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { WorkspacePreview } from '@/pages/dashboard/WorkspacePreview';
 import { MyTasksPage } from '@/pages/tasks/MyTasksPage';
@@ -18,7 +19,8 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Rute Publik Autentikasi */}
+        {/* Rute Publik Landing Page & Autentikasi */}
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
 
@@ -31,7 +33,7 @@ export const App: React.FC = () => {
           }
         >
           {/* Dashboard Utama (Fungsional dengan integrasi data backend riil) */}
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
 
           {/* Rute Preview Showcase Komponen (Tahap 2) tetap dipertahankan */}
           <Route path="/preview" element={<WorkspacePreview />} />
