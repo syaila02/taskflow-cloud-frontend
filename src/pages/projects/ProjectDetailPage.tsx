@@ -79,9 +79,13 @@ export const ProjectDetailPage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<TaskStatus>('TODO');
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
+  const [assigneeId, setAssigneeId] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [taskModalError, setTaskModalError] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [deletingTask, setDeletingTask] = useState<Task | null>(null);
+  const [isDeletingTask, setIsDeletingTask] = useState(false);
 
   const tabs = [
     { id: 'table' as ViewMode, label: 'Table View', icon: List },
@@ -115,40 +119,90 @@ export const ProjectDetailPage: React.FC = () => {
     fetchProjectData();
   }, [projectId]);
 
+  const handleOpenCreateTask = () => {
+    setSelectedTaskId(null);
+    setTitle('');
+    setDescription('');
+    setStatus('TODO');
+    setPriority('MEDIUM');
+    setAssigneeId('');
+    setDueDate('');
+    setTaskModalError('');
+    setIsTaskModalOpen(true);
+  };
+
   const handleEditTask = (task: Task) => {
     setSelectedTaskId(task.id);
     setTitle(task.title);
     setDescription(task.description ?? '');
     setStatus(task.status);
     setPriority(task.priority);
+    setAssigneeId(task.assigneeId ?? '');
     setDueDate(task.dueDate ? task.dueDate.slice(0, 10) : '');
+    setTaskModalError('');
     setIsTaskModalOpen(true);
   };
+
   const handleCreateTask = async () => {
-    if (!projectId || !title.trim()) return;
+    if (!projectId) return;
+
+    const trimmedTitle = title.trim();
+    const trimmedDescription = description.trim();
+    const isEditing = Boolean(selectedTaskId);
+    const isMemberEditingOnlyStatus = isEditing && currentUserRole === 'MEMBER';
+
+    if (!isMemberEditingOnlyStatus) {
+      if (!trimmedTitle) {
+        setTaskModalError('Judul tugas wajib diisi.');
+        return;
+      }
+      if (trimmedTitle.length > 150) {
+        setTaskModalError('Judul tugas maksimal 150 karakter.');
+        return;
+      }
+      if (trimmedDescription.length > 2000) {
+        setTaskModalError('Deskripsi tugas maksimal 2000 karakter.');
+        return;
+      }
+    }
 
     try {
       setIsSaving(true);
       setError('');
-
-      const taskData = {
-        title: title.trim(),
-        description: description.trim() || undefined,
-        status,
-        priority,
-        dueDate: dueDate || undefined,
-      };
+      setTaskModalError('');
+      setSuccessMessage('');
 
       if (selectedTaskId) {
-        await taskService.updateTask(selectedTaskId, taskData);
+        const updatePayload = isMemberEditingOnlyStatus
+          ? { status }
+          : {
+              title: trimmedTitle,
+              description: trimmedDescription ? trimmedDescription : null,
+              status,
+              priority,
+              assigneeId: assigneeId || null,
+              dueDate: dueDate ? new Date(dueDate).toISOString() : null,
+            };
+
+        await taskService.updateTask(selectedTaskId, updatePayload);
+        setSuccessMessage('Tugas berhasil diperbarui.');
       } else {
-        await taskService.createTask(projectId, taskData);
+        await taskService.createTask(projectId, {
+          title: trimmedTitle,
+          description: trimmedDescription || undefined,
+          status,
+          priority,
+          assigneeId: assigneeId || null,
+          dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
+        });
+        setSuccessMessage(`Tugas "${trimmedTitle}" berhasil dibuat.`);
       }
 
       setTitle('');
       setDescription('');
       setStatus('TODO');
       setPriority('MEDIUM');
+      setAssigneeId('');
       setDueDate('');
       setSelectedTaskId(null);
       setIsTaskModalOpen(false);
@@ -156,28 +210,38 @@ export const ProjectDetailPage: React.FC = () => {
       await fetchProjectData();
     } catch (err) {
       console.error('Gagal menyimpan tugas:', err);
-      setError('Gagal menyimpan tugas. Silakan coba lagi.');
+      const axiosError = err as AxiosError<ApiErrorResponse>;
+      setTaskModalError(
+        axiosError.response?.data?.message || 'Gagal menyimpan tugas. Silakan coba lagi.',
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDeleteTask = async (taskId: string) => {
-    const confirmed = window.confirm(
-      'Apakah kamu yakin ingin menghapus tugas ini?'
-    );
-
-    if (!confirmed) return;
+  const handleConfirmDeleteTask = async () => {
+    if (!deletingTask) return;
 
     try {
+      setIsDeletingTask(true);
       setError('');
+      setSuccessMessage('');
 
-      await taskService.deleteTask(taskId);
+      const deletedTitle = deletingTask.title;
+      await taskService.deleteTask(deletingTask.id);
 
+      setDeletingTask(null);
+      setSuccessMessage(`Tugas "${deletedTitle}" berhasil dihapus.`);
       await fetchProjectData();
     } catch (err) {
       console.error('Gagal menghapus tugas:', err);
-      setError('Gagal menghapus tugas. Silakan coba lagi.');
+      const axiosError = err as AxiosError<ApiErrorResponse>;
+      setError(
+        axiosError.response?.data?.message || 'Gagal menghapus tugas. Silakan coba lagi.',
+      );
+      setDeletingTask(null);
+    } finally {
+      setIsDeletingTask(false);
     }
   };
 
@@ -215,6 +279,8 @@ export const ProjectDetailPage: React.FC = () => {
 
   const canEditProject = currentUserRole === 'OWNER' || currentUserRole === 'ADMIN';
   const canDeleteProject = currentUserRole === 'OWNER';
+  const canManageAllTasks = currentUserRole === 'OWNER' || currentUserRole === 'ADMIN';
+  const canModifyTask = (task: Task) => canManageAllTasks || task.assigneeId === user?.id;
 
   const handleOpenEditProject = () => {
     if (!project) return;
@@ -348,7 +414,7 @@ export const ProjectDetailPage: React.FC = () => {
           </Button>
 
           <Button
-            onClick={() => setIsTaskModalOpen(true)}
+            onClick={handleOpenCreateTask}
             leftIcon={<Plus className="w-4 h-4" />}
           >
             Add Task
@@ -455,7 +521,7 @@ export const ProjectDetailPage: React.FC = () => {
                     <tbody>
                       {tasks.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-8 text-center text-flow-muted">
+                          <td colSpan={6} className="py-8 text-center text-flow-muted">
                             Belum ada tugas dalam proyek ini.
                           </td>
                         </tr>
@@ -481,22 +547,30 @@ export const ProjectDetailPage: React.FC = () => {
                             </td>
                             <td className="py-3 px-3">
                               <div className="flex items-center gap-3">
-                                <button
-                                  type="button"
-                                  onClick={() => handleEditTask(task)}
-                                  className="text-flow-primary hover:underline font-medium"
-                                >
-                                  Edit
-                                </button>
+                                {canModifyTask(task) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleEditTask(task)}
+                                    className="text-flow-primary hover:underline font-medium"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
 
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteTask(task.id)}
-                                  className="text-red-600 hover:underline font-medium"
-                                >
-                                  <Trash2 className="w-4 h-4 inline mr-1" />
-                                  Hapus
-                                </button>
+                                {canManageAllTasks && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingTask(task)}
+                                    className="text-red-600 hover:underline font-medium"
+                                  >
+                                    <Trash2 className="w-4 h-4 inline mr-1" />
+                                    Hapus
+                                  </button>
+                                )}
+
+                                {!canModifyTask(task) && !canManageAllTasks && (
+                                  <span className="text-xs text-flow-muted">-</span>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -540,14 +614,18 @@ export const ProjectDetailPage: React.FC = () => {
                         columnTasks.map((task) => (
                           <div
                             key={task.id}
-                            className="rounded-lg border border-flow-border bg-white p-3"
+                            onClick={() => canModifyTask(task) && handleEditTask(task)}
+                            className={`rounded-lg border border-flow-border bg-white p-3 ${
+                              canModifyTask(task) ? 'cursor-pointer hover:border-slate-300 transition-colors' : ''
+                            }`}
                           >
                             <p className="text-sm font-medium text-flow-dark">
                               {task.title}
                             </p>
-                            <p className="mt-2 text-xs text-flow-muted">
-                              {priorityLabels[task.priority]}
-                            </p>
+                            <div className="mt-2 flex items-center justify-between text-xs text-flow-muted">
+                              <span>{priorityLabels[task.priority]}</span>
+                              {task.assignee && <span className="truncate max-w-[110px]">{task.assignee.name}</span>}
+                            </div>
                           </div>
                         ))
                       )}
@@ -578,7 +656,10 @@ export const ProjectDetailPage: React.FC = () => {
                       .map((task) => (
                         <div
                           key={task.id}
-                          className="flex flex-col sm:flex-row sm:justify-between gap-2 border-b border-flow-border pb-3"
+                          onClick={() => canModifyTask(task) && handleEditTask(task)}
+                          className={`flex flex-col sm:flex-row sm:justify-between gap-2 border-b border-flow-border pb-3 ${
+                            canModifyTask(task) ? 'cursor-pointer hover:text-flow-primary' : ''
+                          }`}
                         >
                           <span className="font-medium text-flow-dark">
                             {task.title}
@@ -596,10 +677,15 @@ export const ProjectDetailPage: React.FC = () => {
         </>
       )}
 
-      {/* Add Task Modal */}
+      {/* Add / Edit Task Modal */}
       <Modal
         isOpen={isTaskModalOpen}
-        onClose={() => !isSaving && setIsTaskModalOpen(false)}
+        onClose={() => {
+          if (isSaving) return;
+          setIsTaskModalOpen(false);
+          setSelectedTaskId(null);
+          setTaskModalError('');
+        }}
         title={selectedTaskId ? 'Edit Tugas' : 'Tambah Tugas Baru'}
         description="Masukkan informasi tugas yang akan dikerjakan."
         size="lg"
@@ -607,7 +693,11 @@ export const ProjectDetailPage: React.FC = () => {
           <>
             <Button
               variant="outline"
-              onClick={() => setIsTaskModalOpen(false)}
+              onClick={() => {
+                setIsTaskModalOpen(false);
+                setSelectedTaskId(null);
+                setTaskModalError('');
+              }}
               disabled={isSaving}
             >
               Batal
@@ -615,7 +705,7 @@ export const ProjectDetailPage: React.FC = () => {
 
             <Button
               onClick={handleCreateTask}
-              disabled={!title.trim() || isSaving}
+              disabled={(!title.trim() && !(selectedTaskId && !canManageAllTasks)) || isSaving}
             >
               {isSaving
                 ? 'Menyimpan...'
@@ -627,10 +717,24 @@ export const ProjectDetailPage: React.FC = () => {
         }
       >
         <div className="space-y-4">
+          {taskModalError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">
+              {taskModalError}
+            </div>
+          )}
+
+          {selectedTaskId && !canManageAllTasks && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
+              Sesuai kebijakan RBAC, anggota tim (MEMBER) hanya dapat memperbarui status tugas yang ditugaskan kepada Anda.
+            </div>
+          )}
+
           <Input
             label="Judul Tugas"
             placeholder="Contoh: Membuat desain halaman login"
             value={title}
+            maxLength={150}
+            disabled={Boolean(selectedTaskId && !canManageAllTasks)}
             onChange={(e) => setTitle(e.target.value)}
           />
 
@@ -640,10 +744,12 @@ export const ProjectDetailPage: React.FC = () => {
             </label>
             <textarea
               rows={3}
+              maxLength={2000}
               value={description}
+              disabled={Boolean(selectedTaskId && !canManageAllTasks)}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Jelaskan detail tugas..."
-              className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-2 text-sm resize-none"
+              className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-2 text-sm resize-none disabled:bg-slate-100 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -670,8 +776,9 @@ export const ProjectDetailPage: React.FC = () => {
               </label>
               <select
                 value={priority}
+                disabled={Boolean(selectedTaskId && !canManageAllTasks)}
                 onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-2 text-sm disabled:bg-slate-100 disabled:cursor-not-allowed"
               >
                 <option value="LOW">Low</option>
                 <option value="MEDIUM">Medium</option>
@@ -681,12 +788,71 @@ export const ProjectDetailPage: React.FC = () => {
             </div>
           </div>
 
-          <Input
-            label="Deadline"
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-flow-dark mb-1.5">
+                Assignee
+              </label>
+              <select
+                value={assigneeId}
+                disabled={Boolean(selectedTaskId && !canManageAllTasks)}
+                onChange={(e) => setAssigneeId(e.target.value)}
+                className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-2 text-sm disabled:bg-slate-100 disabled:cursor-not-allowed"
+              >
+                <option value="">Belum ditugaskan</option>
+                {(project?.members ?? []).map((member) => (
+                  <option key={member.userId} value={member.userId}>
+                    {member.user.name} ({member.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <Input
+              label="Deadline"
+              type="date"
+              value={dueDate}
+              disabled={Boolean(selectedTaskId && !canManageAllTasks)}
+              onChange={(e) => setDueDate(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Delete Task Confirmation Modal */}
+      <Modal
+        isOpen={!!deletingTask}
+        onClose={() => !isDeletingTask && setDeletingTask(null)}
+        title="Hapus Tugas"
+        description="Apakah Anda yakin ingin menghapus tugas ini secara permanen?"
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setDeletingTask(null)}
+              disabled={isDeletingTask}
+            >
+              Batal
+            </Button>
+
+            <Button
+              variant="danger"
+              onClick={handleConfirmDeleteTask}
+              isLoading={isDeletingTask}
+            >
+              Ya, Hapus Tugas
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-sm">
+          <p className="text-flow-dark">
+            Tugas: <strong className="font-semibold">{deletingTask?.title}</strong>
+          </p>
+          <p className="text-xs text-flow-muted">
+            Tindakan ini tidak dapat dibatalkan.
+          </p>
         </div>
       </Modal>
 

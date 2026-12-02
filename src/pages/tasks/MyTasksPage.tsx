@@ -1027,8 +1027,9 @@ export const MyTasksPage: React.FC = () => {
               <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-600" />
                 <span>
-                  Sesuai kebijakan RBAC, anggota tim (MEMBER) hanya dapat memperbarui status tugas yang ditugaskan kepada
-                  Anda.
+                  {editingTask.assigneeId === user?.id
+                    ? 'Sesuai kebijakan RBAC, anggota tim (MEMBER) hanya dapat memperbarui status tugas yang ditugaskan kepada Anda.'
+                    : 'Anda melihat tugas ini sebagai MEMBER (read-only). Hanya OWNER, ADMIN, atau anggota yang ditugaskan yang dapat mengubah statusnya.'}
                 </span>
               </div>
             )}
@@ -1064,8 +1065,9 @@ export const MyTasksPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-flow-dark mb-1">Status</label>
                 <select
                   value={editStatus}
+                  disabled={editingTask.userProjectRole === 'MEMBER' && editingTask.assigneeId !== user?.id}
                   onChange={(e) => setEditStatus(e.target.value as TaskStatus)}
-                  className="w-full px-3 py-2 rounded-lg border border-flow-border bg-white text-xs font-medium focus:ring-1 focus:ring-flow-primary focus:outline-none"
+                  className="w-full px-3 py-2 rounded-lg border border-flow-border bg-white text-xs font-medium focus:ring-1 focus:ring-flow-primary focus:outline-none disabled:bg-slate-100 disabled:cursor-not-allowed"
                 >
                   <option value="TODO">To Do</option>
                   <option value="IN_PROGRESS">In Progress</option>
@@ -1132,7 +1134,13 @@ export const MyTasksPage: React.FC = () => {
               >
                 Batal
               </Button>
-              <Button type="submit" variant="primary" size="sm" isLoading={isSubmittingEdit}>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={isSubmittingEdit}
+                disabled={editingTask.userProjectRole === 'MEMBER' && editingTask.assigneeId !== user?.id}
+              >
                 Simpan Perubahan
               </Button>
             </div>
