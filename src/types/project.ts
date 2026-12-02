@@ -2,6 +2,15 @@ import type { User } from './auth';
 
 export type ProjectRole = 'OWNER' | 'ADMIN' | 'MEMBER';
 
+export interface ProjectMember {
+  id: string;
+  projectId: string;
+  userId: string;
+  role: ProjectRole;
+  joinedAt: string;
+  user: User;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -10,6 +19,7 @@ export interface Project {
   createdAt: string;
   updatedAt: string;
   owner?: User;
+  members?: ProjectMember[];
   currentUserRole?: ProjectRole;
   _count?: {
     members: number;
@@ -19,14 +29,10 @@ export interface Project {
 
 export interface CreateProjectInput {
   name: string;
-  description?: string;
+  description?: string | null;
 }
 
-export interface ProjectMember {
-  id: string;
-  projectId: string;
-  userId: string;
-  role: ProjectRole;
-  joinedAt: string;
-  user: User;
+export interface UpdateProjectInput {
+  name?: string;
+  description?: string | null;
 }

@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   List,
   Kanban,
@@ -9,7 +9,11 @@ import {
   Plus,
   UserPlus,
   Trash2,
+  Pencil,
+  RefreshCw,
+  ArrowLeft,
 } from 'lucide-react';
+import { AxiosError } from 'axios';
 
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -17,10 +21,12 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 
+import { useAuth } from '@/hooks/useAuth';
 import { projectService } from '@/services/project.service';
 import { taskService } from '@/services/task.service';
 import { teamService } from '@/services/team.service';
-import type { Project } from '@/types/project';
+import type { ApiErrorResponse } from '@/types/api';
+import type { Project, ProjectRole } from '@/types/project';
 import type { Task, TaskStatus, TaskPriority } from '@/types/task';
 
 type ViewMode = 'table' | 'kanban' | 'calendar';
@@ -41,11 +47,24 @@ const priorityLabels: Record<TaskPriority, string> = {
 
 export const ProjectDetailPage: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
+  const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // Project Update & Delete Modal state
+  const [isEditProjectModalOpen, setIsEditProjectModalOpen] = useState(false);
+  const [editProjectName, setEditProjectName] = useState('');
+  const [editProjectDescription, setEditProjectDescription] = useState('');
+  const [isUpdatingProject, setIsUpdatingProject] = useState(false);
+  const [editProjectError, setEditProjectError] = useState('');
+
+  const [isDeleteProjectModalOpen, setIsDeleteProjectModalOpen] = useState(false);
+  const [isDeletingProject, setIsDeletingProject] = useState(false);
+  const [deleteProjectError, setDeleteProjectError] = useState('');
 
   const [activeView, setActiveView] = useState<ViewMode>('table');
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -189,6 +208,83 @@ export const ProjectDetailPage: React.FC = () => {
     }
   };
 
+  const currentUserRole: ProjectRole | undefined =
+    project?.currentUserRole ??
+    project?.members?.find((member) => member.userId === user?.id)?.role ??
+    (project && user && project.ownerId === user.id ? 'OWNER' : undefined);
+
+  const canEditProject = currentUserRole === 'OWNER' || currentUserRole === 'ADMIN';
+  const canDeleteProject = currentUserRole === 'OWNER';
+
+  const handleOpenEditProject = () => {
+    if (!project) return;
+    setEditProjectName(project.name);
+    setEditProjectDescription(project.description ?? '');
+    setEditProjectError('');
+    setIsEditProjectModalOpen(true);
+  };
+
+  const handleUpdateProject = async () => {
+    if (!projectId) return;
+    const trimmedName = editProjectName.trim();
+    const trimmedDescription = editProjectDescription.trim();
+
+    if (!trimmedName) {
+      setEditProjectError('Nama proyek wajib diisi.');
+      return;
+    }
+    if (trimmedName.length > 100) {
+      setEditProjectError('Nama proyek maksimal 100 karakter.');
+      return;
+    }
+    if (trimmedDescription.length > 1000) {
+      setEditProjectError('Deskripsi proyek maksimal 1000 karakter.');
+      return;
+    }
+
+    try {
+      setIsUpdatingProject(true);
+      setEditProjectError('');
+      setError('');
+      setSuccessMessage('');
+
+      await projectService.updateProject(projectId, {
+        name: trimmedName,
+        description: trimmedDescription ? trimmedDescription : null,
+      });
+
+      setIsEditProjectModalOpen(false);
+      setSuccessMessage('Informasi proyek berhasil diperbarui.');
+      await fetchProjectData();
+    } catch (err) {
+      const axiosError = err as AxiosError<ApiErrorResponse>;
+      setEditProjectError(
+        axiosError.response?.data?.message || 'Gagal memperbarui informasi proyek.',
+      );
+    } finally {
+      setIsUpdatingProject(false);
+    }
+  };
+
+  const handleDeleteProject = async () => {
+    if (!projectId) return;
+
+    try {
+      setIsDeletingProject(true);
+      setDeleteProjectError('');
+
+      await projectService.deleteProject(projectId);
+      navigate('/projects', { replace: true });
+    } catch (err) {
+      const axiosError = err as AxiosError<ApiErrorResponse>;
+      setDeleteProjectError(
+        axiosError.response?.data?.message || 'Gagal menghapus proyek. Hanya OWNER yang diizinkan.',
+      );
+    } finally {
+      setIsDeletingProject(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Project Header */}
@@ -196,7 +292,9 @@ export const ProjectDetailPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 text-sm text-flow-muted mb-2">
             <FolderKanban className="w-4 h-4" />
-            <span>Projects</span>
+            <Link to="/projects" className="hover:text-flow-primary transition-colors">
+              Projects
+            </Link>
             <span>/</span>
             <span>Project Detail</span>
           </div>
@@ -211,12 +309,36 @@ export const ProjectDetailPage: React.FC = () => {
 
           {project && (
             <p className="text-xs text-flow-muted mt-2">
-              Role: {project.currentUserRole ?? 'Member'}
+              Role: {currentUserRole ?? 'MEMBER'}
             </p>
           )}
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {canEditProject && (
+            <Button
+              variant="outline"
+              onClick={handleOpenEditProject}
+              leftIcon={<Pencil className="w-4 h-4" />}
+            >
+              Edit Proyek
+            </Button>
+          )}
+
+          {canDeleteProject && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDeleteProjectError('');
+                setIsDeleteProjectModalOpen(true);
+              }}
+              className="text-rose-600 border-rose-200 hover:bg-rose-50"
+              leftIcon={<Trash2 className="w-4 h-4" />}
+            >
+              Hapus Proyek
+            </Button>
+          )}
+
           <Button
             variant="outline"
             onClick={() => setIsInviteModalOpen(true)}
@@ -233,6 +355,24 @@ export const ProjectDetailPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {!isLoading && !project && error && (
+        <EmptyState
+          icon={<FolderKanban className="w-6 h-6 text-rose-500" />}
+          title="Proyek tidak dapat dimuat"
+          description={error}
+          action={
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={fetchProjectData} leftIcon={<RefreshCw className="w-4 h-4" />}>
+                Coba Lagi
+              </Button>
+              <Button size="sm" variant="primary" onClick={() => navigate('/projects')} leftIcon={<ArrowLeft className="w-4 h-4" />}>
+                Kembali ke Projects
+              </Button>
+            </div>
+          }
+        />
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
@@ -601,6 +741,112 @@ export const ProjectDetailPage: React.FC = () => {
               <option value="ADMIN">Admin</option>
             </select>
           </div>
+        </div>
+      </Modal>
+
+      {/* Edit Project Modal (OWNER & ADMIN) */}
+      <Modal
+        isOpen={isEditProjectModalOpen}
+        onClose={() => !isUpdatingProject && setIsEditProjectModalOpen(false)}
+        title="Edit Informasi Proyek"
+        description="Perbarui nama atau deskripsi proyek ini."
+        size="md"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setIsEditProjectModalOpen(false)}
+              disabled={isUpdatingProject}
+            >
+              Batal
+            </Button>
+
+            <Button
+              onClick={handleUpdateProject}
+              disabled={!editProjectName.trim() || isUpdatingProject}
+            >
+              {isUpdatingProject ? 'Menyimpan...' : 'Simpan Perubahan'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {editProjectError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">
+              {editProjectError}
+            </div>
+          )}
+
+          <Input
+            label="Nama Proyek"
+            placeholder="Nama proyek"
+            value={editProjectName}
+            maxLength={100}
+            onChange={(e) => setEditProjectName(e.target.value)}
+          />
+
+          <div>
+            <label
+              htmlFor="detail-edit-project-description"
+              className="block text-xs font-semibold text-flow-dark mb-1.5"
+            >
+              Deskripsi Proyek
+            </label>
+            <textarea
+              id="detail-edit-project-description"
+              rows={4}
+              maxLength={1000}
+              value={editProjectDescription}
+              onChange={(e) => setEditProjectDescription(e.target.value)}
+              placeholder="Jelaskan deskripsi proyek..."
+              className="w-full rounded-lg border border-flow-border bg-flow-surface px-3 py-2 text-sm resize-none"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Delete Project Confirmation Modal (OWNER only) */}
+      <Modal
+        isOpen={isDeleteProjectModalOpen}
+        onClose={() => !isDeletingProject && setIsDeleteProjectModalOpen(false)}
+        title="Hapus Proyek"
+        description="Tindakan ini tidak dapat dibatalkan."
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setIsDeleteProjectModalOpen(false)}
+              disabled={isDeletingProject}
+            >
+              Batal
+            </Button>
+
+            <Button
+              variant="danger"
+              onClick={handleDeleteProject}
+              isLoading={isDeletingProject}
+            >
+              Ya, Hapus Proyek
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          {deleteProjectError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">
+              {deleteProjectError}
+            </div>
+          )}
+
+          <p className="text-flow-dark">
+            Apakah Anda yakin ingin menghapus proyek{' '}
+            <strong className="font-semibold">{project?.name}</strong>?
+          </p>
+          <p className="text-xs text-flow-muted leading-relaxed">
+            Seluruh tugas, keanggotaan tim, dan undangan pada proyek ini akan ikut terhapus sesuai
+            aturan database.
+          </p>
         </div>
       </Modal>
     </div>
