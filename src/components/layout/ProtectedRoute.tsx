@@ -1,12 +1,12 @@
 import React from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Spinner } from '@/components/ui/Spinner';
 
 export interface ProtectedRouteProps {
   children?: React.ReactNode;
   redirectPath?: string;
-  /** Izinkan akses preview saat pengembangan */
+  /** Izinkan akses preview saat pengembangan (default: false) */
   allowPreview?: boolean;
 }
 
@@ -16,8 +16,9 @@ export interface ProtectedRouteProps {
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   redirectPath = '/login',
-  allowPreview = true,
+  allowPreview = false,
 }) => {
+  const location = useLocation();
   const { isAuthenticated, isLoading } = useAuth();
 
   // Tampilkan loading screen bersih saat memvalidasi sesi awal
@@ -30,10 +31,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   }
 
-  // Jika bypass preview aktif atau user sudah login, izinkan akses ke workspace
+  // Hanya izinkan akses ke workspace jika terautentikasi (atau bypass eksplisit)
   if (allowPreview || isAuthenticated) {
     return children ? <>{children}</> : <Outlet />;
   }
 
-  return <Navigate to={redirectPath} replace />;
+  return <Navigate to={redirectPath} state={{ from: location }} replace />;
 };

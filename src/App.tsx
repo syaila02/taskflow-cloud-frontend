@@ -24,10 +24,10 @@ export const App: React.FC = () => {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
 
-        {/* Rute Utama Workspace TaskFlow Cloud */}
+        {/* Rute Utama Workspace TaskFlow Cloud (Wajib Login) */}
         <Route
           element={
-            <ProtectedRoute allowPreview={true}>
+            <ProtectedRoute>
               <AppLayout />
             </ProtectedRoute>
           }

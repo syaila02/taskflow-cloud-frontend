@@ -29,6 +29,8 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
+export const AUTH_UNAUTHORIZED_EVENT = 'taskflow:unauthorized';
+
 /**
  * Response Interceptor:
  * Menangani error standar dari backend TaskFlow Cloud.
@@ -36,14 +38,16 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorResponse>) => {
-    // Jika 401 Unauthorized dan bukan di rute login/register, hapus token lokal
+    // Jika 401 Unauthorized dan bukan di rute login/register, hapus token lokal & beri tahu AuthContext
     if (error.response?.status === 401) {
-      const isAuthEndpoint = error.config?.url?.includes('/auth/login') || error.config?.url?.includes('/auth/register');
+      const requestUrl = error.config?.url ?? '';
+      const isAuthEndpoint =
+        requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+
       if (!isAuthEndpoint) {
         localStorage.removeItem('taskflow_token');
-        // Tidak force reload jika window undefined
-        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
-          // Siap untuk diarahkan ke login saat implementasi routing
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
         }
       }
     }

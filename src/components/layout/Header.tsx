@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Menu, Search, Bell, Sparkles, CheckCircle2, AlertCircle } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Menu, Search, Bell, Sparkles, CheckCircle2, AlertCircle, LogOut } from 'lucide-react';
 import { env } from '@/config/env';
+import { useAuth } from '@/hooks/useAuth';
+import { getUserInitials } from '@/lib/user';
 
 export interface HeaderProps {
   onMobileMenuOpen: () => void;
@@ -14,7 +17,21 @@ export const Header: React.FC<HeaderProps> = ({
   title = 'Overview Workspace',
   subtitle,
 }) => {
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      navigate('/', { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   useEffect(() => {
     const backendRoot = env.apiUrl.replace(/\/api\/v1\/?$/, '');
@@ -52,7 +69,7 @@ export const Header: React.FC<HeaderProps> = ({
             </h1>
             <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-flow-primary border border-blue-200/60">
               <Sparkles className="w-2.5 h-2.5" />
-              v0.1.0 Preview
+              Cloud Workspace
             </span>
           </div>
           {subtitle && (
@@ -113,15 +130,31 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Divider */}
         <div className="h-6 w-px bg-flow-border mx-1" />
 
-        {/* User Mini Avatar */}
-        <div className="flex items-center gap-2 pl-1 cursor-pointer">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-flow-primary to-blue-400 text-white flex items-center justify-center font-semibold text-xs shadow-sm">
-            TF
+        {/* User Mini Avatar & Logout */}
+        <div className="flex items-center gap-2 pl-1">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-flow-primary to-blue-400 text-white flex items-center justify-center font-semibold text-xs shadow-sm flex-shrink-0">
+            {getUserInitials(user?.name)}
           </div>
-          <div className="hidden xl:flex flex-col text-left">
-            <span className="text-xs font-semibold text-flow-dark leading-none">Developer</span>
-            <span className="text-[10px] text-flow-muted leading-none mt-1">Admin Preview</span>
+          <div className="hidden xl:flex flex-col text-left max-w-[140px]">
+            <span className="text-xs font-semibold text-flow-dark leading-none truncate">
+              {user?.name || 'Pengguna'}
+            </span>
+            <span className="text-[10px] text-flow-muted leading-none mt-1 truncate">
+              {user?.email || 'Terautentikasi'}
+            </span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+            className="ml-1 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-flow-muted hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200/80 transition-colors disabled:opacity-50"
+            title="Logout dari akun"
+            aria-label="Logout"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">{isLoggingOut ? 'Keluar...' : 'Logout'}</span>
+          </button>
         </div>
       </div>
     </header>

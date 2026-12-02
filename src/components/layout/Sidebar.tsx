@@ -1,5 +1,5 @@
-import React from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import React, { useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   CheckSquare,
@@ -13,9 +13,12 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  LogOut,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useAuth } from '@/hooks/useAuth';
+import { getUserInitials } from '@/lib/user';
 
 export interface SidebarProps {
   isCollapsed: boolean;
@@ -47,6 +50,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onMobileClose,
 }) => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      onMobileClose();
+      navigate('/', { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-flow-dark text-slate-200 select-none">
@@ -188,16 +206,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ),
           )}
         >
-          <div className="w-7 h-7 rounded-full bg-slate-700 text-slate-200 flex items-center justify-center font-semibold text-xs flex-shrink-0">
-            U
+          <div className="w-7 h-7 rounded-full bg-flow-primary/80 text-white flex items-center justify-center font-semibold text-xs flex-shrink-0">
+            {getUserInitials(user?.name)}
           </div>
           {!isCollapsed && (
             <div className="flex-1 truncate">
-              <p className="text-xs font-medium text-slate-200 truncate">Developer Mode</p>
-              <p className="text-[10px] text-slate-400 truncate">Tahap 2 Workspace</p>
+              <p className="text-xs font-medium text-slate-200 truncate">
+                {user?.name || 'Pengguna'}
+              </p>
+              <p className="text-[10px] text-slate-400 truncate">
+                {user?.email || 'Terautentikasi'}
+              </p>
             </div>
           )}
         </div>
+
+        {/* Logout Action */}
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={isLoggingOut}
+          title={isCollapsed ? 'Logout' : undefined}
+          className={twMerge(
+            clsx(
+              'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors disabled:opacity-50 mt-1',
+              isCollapsed && 'justify-center px-2',
+            ),
+          )}
+        >
+          <LogOut className="w-4 h-4 flex-shrink-0" />
+          {!isCollapsed && <span>{isLoggingOut ? 'Keluar...' : 'Logout'}</span>}
+        </button>
       </div>
     </div>
   );

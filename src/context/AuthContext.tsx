@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { authService } from '@/services/auth.service';
+import { AUTH_UNAUTHORIZED_EVENT } from '@/services/api/apiClient';
 import type {
   AuthResponse,
   LoginInput,
@@ -75,6 +76,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [initAuth]);
 
   /**
+   * Sinkronkan state ketika interceptor menerima 401 (token kedaluwarsa/invalid).
+   */
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      setUser(null);
+      setIsLoading(false);
+    };
+
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => {
+      window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+    };
+  }, []);
+
+  /**
    * Login user:
    * 1. Panggil authService.login(input).
    * 2. Simpan token ke localStorage dengan key taskflow_token.
@@ -108,7 +125,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    */
   const logout = useCallback(async (): Promise<void> => {
     try {
-      await authService.logout();
+      if (localStorage.getItem(AUTH_TOKEN_KEY)) {
+        await authService.logout();
+      }
     } catch {
       // Abaikan error network saat logout
     } finally {
